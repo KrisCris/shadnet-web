@@ -28,11 +28,12 @@ def validate_npid(npid: str):
 
 
 def server_status():
-    """Ask the server whether registration is open, tolerating an outage.
+    """Ask the server what registration requires, tolerating an outage.
 
-    Registration policy lives in shadnet.cfg, not here: a site that kept its
-    own copy would eventually disagree with the server and offer a form that
-    could only fail.
+    Whether an invite key is needed is the server's setting, not ours: a site
+    that kept its own copy would eventually disagree with it and show a field
+    nobody has to fill in, or hide one that is mandatory. Whether the site
+    offers sign-ups at all is separate, and is [policy] RegistrationEnabled.
     """
     try:
         return member_api().status(), None
@@ -51,12 +52,14 @@ def index():
 @bp.route("/register", methods=["GET", "POST"])
 def register():
     cfg = current_app.shadnet_config
+    # Our own switch first: a closed sign-up page is the honest answer even
+    # while the server is down, and it does not need the server to say so.
+    if not cfg.registration_enabled:
+        return render_template("register_closed.html", cfg=cfg), 403
     status, outage = server_status()
     if outage is not None:
         return render_template("error.html", code=503, title="Server unavailable",
                                message=str(outage)), 503
-    if not cfg.registration_enabled:
-        return render_template("register_closed.html", cfg=cfg), 403
 
     # The server decides whether a key is needed. When it is and the operator
     # put the key in webui.cfg, the site supplies it and never shows the field.
