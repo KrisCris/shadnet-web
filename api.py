@@ -25,11 +25,13 @@ import urllib.request
 
 DEFAULT_TIMEOUT = 10.0
 
-# Error codes both APIs share.  The server sends these in error.code; we only
-# name the ones the site behaves differently for.
-ERR_BAD_API_KEY = 1001
-ERR_UNAUTHORIZED = 1002
-ERR_NOT_ADMIN = 1003
+# error.code is carried on ApiError for logging, but nothing here branches on
+# it. The two APIs number the same conditions differently -- a rejected API key
+# is 498 on the member API and 4013 on the admin one -- so a table of names
+# here would be two tables, both duplicating the server's and both able to
+# drift from it silently. HTTP status says everything the site needs: 401 and
+# 403 mean sign in again, anything else is shown to the user in the server's
+# own words.
 
 
 class ApiError(Exception):
