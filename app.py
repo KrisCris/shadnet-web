@@ -62,6 +62,23 @@ def create_app(config: Config = None) -> Flask:
         except (ValueError, OverflowError, OSError):
             return "?"
 
+    def game_address():
+        """What to tell players to type into the emulator.
+
+        Falls back to the hostname this request arrived on, so a server whose
+        public IP changes needs no configuration and can never advertise a
+        stale one. request.host carries the port the *site* is served on, so
+        take only the host part and pair it with the game port.
+        """
+        host = cfg.server_host
+        if not host:
+            # `request` is a proxy that raises outside a request rather than
+            # being falsy, so ask before touching it.
+            from flask import has_request_context, request
+            if has_request_context():
+                host = request.host.rsplit(":", 1)[0]
+        return "%s:%d" % (host or "this server", cfg.server_port)
+
     @app.context_processor
     def inject_globals():
         return {
@@ -70,6 +87,7 @@ def create_app(config: Config = None) -> Flask:
             "site_name": cfg.site_name,
             "admin_contact": cfg.admin_contact,
             "admin_enabled": cfg.admin_enabled,
+            "game_address": game_address,
         }
 
     @app.after_request
@@ -146,8 +164,10 @@ def main() -> int:
     print("  Reachable   %s" % cfg.describe_exposure())
     print("  Member API  %s  (%s)" % (cfg.member_api_url, member_state))
     print("  Admin API   %s" % (cfg.admin_api_url or "not configured - admin pages disabled"))
-    print("  Game server %s:%d  (shown to players, not connected to)"
-          % (cfg.server_host, cfg.server_port))
+    print("  Game server %s  (shown to players, not connected to)"
+          % ("%s:%d" % (cfg.server_host, cfg.server_port) if cfg.server_host
+             else "port %d on whatever host players load the site from"
+                  % cfg.server_port))
     print("  Secret key  %s" % (
         "supplied by the site" if cfg.registration_secret_key
         else "visitor must type it, if the server requires one"))

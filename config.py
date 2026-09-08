@@ -98,7 +98,13 @@ class Config:
         # Shown on the landing page so players know what to type into the
         # emulator. Not used to connect: the site never speaks the game
         # protocol.
-        self.server_host = self._get("shadnet", "Host", "127.0.0.1")
+        #
+        # Empty is the useful default. The site then shows whichever hostname
+        # the visitor reached it on, which is right whenever the site and the
+        # game server are the same machine -- and it cannot go stale on a
+        # dynamic IP the way a written-down address does. Set it only when the
+        # game server is somewhere the website is not.
+        self.server_host = self._get("shadnet", "Host", "")
         self.server_port = self._get_int("shadnet", "Port", 31313)
         # If set, the site supplies the key itself and never shows the field.
         # If empty, the registration form asks the visitor for it -- but only
