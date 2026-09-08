@@ -13,6 +13,7 @@ website and then performs a real protocol login, which is the only proof the
 whole chain agrees.
 """
 
+import configparser
 import os
 import re
 import socket
@@ -510,10 +511,55 @@ ORDER = [
 ]
 
 
+def env_hijacks(cfg):
+    """Which settings the environment redirected away from the config file.
+
+    An env var beats webui.cfg (see ENV_OVERRIDES in config.py), so pointing
+    this suite at a throwaway config does not by itself mean a throwaway
+    server is what it will talk to. The web image sets some of these itself,
+    which is how a run aimed at a disposable server can arrive at the live
+    one instead. Compare what the file asks for against what the config
+    actually resolved to, and report every disagreement.
+    """
+    from config import ENV_OVERRIDES
+
+    cp = configparser.ConfigParser()
+    cp.read(cfg.path, encoding="utf-8")
+
+    checked = (
+        ("shadnet", "MemberApiUrl", cfg.member_api_url),
+        ("shadnet", "AdminApiUrl", cfg.admin_api_url),
+        ("shadnet", "Host", cfg.server_host),
+        ("shadnet", "Port", str(cfg.server_port)),
+    )
+    hijacked = []
+    for section, key, resolved in checked:
+        try:
+            wanted = cp.get(section, key).strip()
+        except (configparser.NoSectionError, configparser.NoOptionError):
+            continue
+        if wanted and wanted != str(resolved):
+            hijacked.append("  %s says %s=%s, but %s redirects it to %s"
+                            % (cfg.path, key, wanted,
+                               ENV_OVERRIDES[(section, key)], resolved))
+    return hijacked
+
+
 def main():
     if not os.environ.get("SHADNET_WEB_CONFIG"):
         print("Set SHADNET_TEST_CONFIG to a webui.cfg for a THROWAWAY server.",
               file=sys.stderr)
+        return 2
+
+    hijacked = env_hijacks(Config())
+    if hijacked:
+        print("Refusing to run: the environment overrides the test config.",
+              file=sys.stderr)
+        for line in hijacked:
+            print(line, file=sys.stderr)
+        print("Unset those variables, or point them at the throwaway server,",
+              file=sys.stderr)
+        print("so this suite cannot reach a live one.", file=sys.stderr)
         return 2
 
     try:
