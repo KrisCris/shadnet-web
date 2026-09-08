@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Sign in - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>Sign in</h1>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+    <label for="username">Online ID</label>
+    <input id="username" name="username" value="{{ username }}" required
+           autocapitalize="none" spellcheck="false">
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required
+           autocomplete="current-password">
+
+    <button class="button" type="submit">Sign in</button>
+  </form>
+  <p class="muted">
+    Forgotten your password? There is no automatic reset -- an administrator
+    has to set a new one for you.
+    {% if admin_contact %}Contact: {{ admin_contact }}{% endif %}
+  </p>
+  <p class="muted">No account yet? <a href="{{ url_for('public.register') }}">Register</a>.</p>
+</section>
+{% endblock %}

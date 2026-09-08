@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>{{ site_name }}</h1>
+  <p class="lede">
+    A private server for hunters. Register an Online ID here, then enter the
+    same details in the emulator's shadNet settings to play together.
+  </p>
+  {% if not current_user() %}
+  <p class="cta">
+    <a class="button" href="{{ url_for('public.register') }}">Create an account</a>
+    <a class="button ghost" href="{{ url_for('public.login') }}">Sign in</a>
+  </p>
+  {% endif %}
+</section>
+
+{% if stats %}
+<section class="stats">
+  <div class="stat"><strong>{{ stats.total }}</strong><span>hunters registered</span></div>
+  <div class="stat"><strong>{{ stats.admins }}</strong><span>administrators</span></div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Getting connected</h2>
+  <ol class="steps">
+    <li>Register an Online ID above.</li>
+    <li>In the emulator, open the shadNet settings and enter that Online ID and password.</li>
+    <li>Point the server address at this machine, then start the game.</li>
+  </ol>
+</section>
+{% endblock %}

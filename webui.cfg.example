@@ -1,0 +1,38 @@
+; shadNet web frontend configuration.
+;
+; Nothing here is baked into the code. In particular Host decides who can
+; reach the site, and it defaults to loopback -- the site is private until
+; you deliberately widen it.
+
+[web]
+; 127.0.0.1  this machine only (default, safest)
+; 100.x.y.z  a specific interface, e.g. your Tailscale address
+; 0.0.0.0    every interface -- anyone who can route here can load the page
+Host=127.0.0.1
+Port=8080
+SiteName=shadNet
+; Shown on the sign-in page so players know who to ask for a reset.
+AdminContact=
+; Only enable if a reverse proxy in front of you sets X-Forwarded-For.
+; Trusting it otherwise would let anyone spoof past the rate limiter.
+BehindReverseProxy=false
+
+[shadnet]
+; Full path to the server's SQLite database. The site must run on the same
+; machine as shadnet.exe, because ban/delete/password changes are written
+; here directly -- the server exposes no command for them.
+DatabasePath=C:\path\to\shadnet\db\shadnet.db
+; Where shadnet.exe listens. Used only to create accounts, so that the
+; server keeps enforcing its own rules (invite key, name and email checks).
+Host=127.0.0.1
+Port=31313
+; Leave EMPTY to make visitors type the invite key on the registration form.
+; Set it to your server's RegistrationSecretKey to let anyone who can reach
+; this site register without typing a key.
+RegistrationSecretKey=
+
+[policy]
+RegistrationEnabled=true
+MinPasswordLength=8
+RegisterLimitPerHour=10
+LoginLimitPer15Min=20

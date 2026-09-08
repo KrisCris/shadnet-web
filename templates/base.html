@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ site_name }}{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('public.index') }}">{{ site_name }}</a>
+  <nav>
+    {% set u = current_user() %}
+    {% if u %}
+      <a href="{{ url_for('account.overview') }}">Account</a>
+      {% if u['admin'] %}<a href="{{ url_for('admin.users') }}">Admin</a>{% endif %}
+      <form class="inline" method="post" action="{{ url_for('public.logout') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="linkish" type="submit">Sign out</button>
+      </form>
+    {% else %}
+      <a href="{{ url_for('public.login') }}">Sign in</a>
+      <a href="{{ url_for('public.register') }}">Register</a>
+    {% endif %}
+  </nav>
+</header>
+
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <ul class="flashes">
+      {% for category, message in messages %}
+        <li class="flash {{ category }}">{{ message }}</li>
+      {% endfor %}
+      </ul>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer>
+  <span>A private shadNet server.</span>
+  {% if admin_contact %}<span>Need help? {{ admin_contact }}</span>{% endif %}
+</footer>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

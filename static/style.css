@@ -1,0 +1,197 @@
+/* shadNet frontend - dark, restrained, a little Yharnam. */
+:root {
+  --bg: #0d0c0d;
+  --panel: #16151a;
+  --panel-2: #1d1b22;
+  --ink: #ddd6cc;
+  --dim: #8d8579;
+  --line: #2c2a33;
+  --blood: #8b1a1a;
+  --blood-lit: #b52626;
+  --gold: #c8a96a;
+  --ok: #4f7a4f;
+  --danger: #a33;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1100px 500px at 50% -220px, #1d1a20 0%, transparent 70%),
+    var(--bg);
+  color: var(--ink);
+  font: 15px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1, h2, h3 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: #ece5d8;
+}
+h1 { font-size: 1.9rem; margin: 0 0 .4em; }
+h2 { font-size: 1.25rem; }
+a { color: var(--gold); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* header */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; padding: .9rem 1.4rem;
+  border-bottom: 1px solid var(--line);
+  background: #100f13;
+}
+.brand {
+  font-family: Georgia, serif; font-size: 1.15rem; letter-spacing: 2px;
+  text-transform: uppercase; color: #e8dfd0;
+}
+.brand:hover { text-decoration: none; color: var(--gold); }
+.topbar nav { display: flex; align-items: center; gap: 1.1rem; }
+.topbar nav a { color: var(--dim); }
+.topbar nav a:hover { color: var(--ink); text-decoration: none; }
+
+main { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 2rem 1.4rem; }
+
+footer {
+  display: flex; gap: 1.5rem; justify-content: center;
+  padding: 1.5rem; color: var(--dim); font-size: .85rem;
+  border-top: 1px solid var(--line);
+}
+
+/* panels */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1.6rem;
+  margin-bottom: 1.5rem;
+}
+.panel.narrow { max-width: 480px; margin-left: auto; margin-right: auto; }
+
+.hero { text-align: center; padding: 2.5rem 1rem 1.5rem; }
+.hero h1 { font-size: 2.6rem; }
+.lede { color: var(--dim); max-width: 46ch; margin: 0 auto 1.5rem; }
+.cta { display: flex; gap: .8rem; justify-content: center; flex-wrap: wrap; }
+
+.muted { color: var(--dim); font-size: .9rem; }
+.hint { color: var(--dim); font-size: .82rem; margin: .25rem 0 .9rem; }
+.dim { color: var(--dim); }
+.num { color: var(--dim); font-variant-numeric: tabular-nums; }
+.errcode { font-size: 3rem; color: var(--blood); margin-bottom: 0; }
+
+/* stats */
+.stats { display: flex; gap: 1rem; flex-wrap: wrap; margin: 1.2rem 0; }
+.stat {
+  flex: 1 1 140px; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 6px; padding: 1rem; text-align: center;
+}
+.stat strong { display: block; font-size: 1.7rem; font-family: Georgia, serif; color: var(--gold); }
+.stat span { color: var(--dim); font-size: .82rem; }
+
+.steps { color: var(--dim); padding-left: 1.2rem; }
+.steps li { margin: .4rem 0; }
+
+/* forms */
+label { display: block; margin: .9rem 0 .3rem; font-size: .88rem; color: #c3bbae; }
+input:not([type=hidden]) {
+  width: 100%; padding: .6rem .7rem;
+  background: #0f0e12; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 4px;
+  font: inherit;
+}
+input:focus { outline: none; border-color: var(--blood-lit); }
+
+.button, button {
+  display: inline-block; cursor: pointer; font: inherit;
+  padding: .6rem 1.2rem; margin-top: .6rem;
+  background: var(--blood); color: #f3e9dd;
+  border: 1px solid var(--blood-lit); border-radius: 4px;
+}
+.button:hover, button:hover { background: var(--blood-lit); text-decoration: none; }
+.button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.button.ghost:hover { background: var(--panel-2); }
+button:disabled { opacity: .35; cursor: not-allowed; }
+.inline { display: inline; }
+.linkish {
+  background: none; border: none; color: var(--dim);
+  padding: 0; margin: 0; cursor: pointer; font: inherit;
+}
+.linkish:hover { color: var(--ink); background: none; }
+/* Routine row actions are neutral so the destructive one is not camouflaged
+   among them; only Delete carries the red. */
+.mini {
+  padding: .3rem .6rem; font-size: .8rem; margin: .15rem 0;
+  background: var(--panel-2); color: var(--ink); border-color: var(--line);
+}
+.mini:hover { background: #2a2833; }
+.mini.danger, .button.danger {
+  background: transparent; color: #e59a9a; border-color: #6b2c2c;
+}
+.mini.danger:hover, .button.danger:hover { background: var(--danger); color: #fff; }
+
+/* flashes */
+.flashes { list-style: none; padding: 0; margin: 0 0 1.2rem; }
+.flash {
+  padding: .7rem 1rem; border-radius: 4px; margin-bottom: .5rem;
+  border-left: 3px solid var(--dim); background: var(--panel-2);
+}
+.flash.error { border-left-color: var(--blood-lit); }
+.flash.success { border-left-color: var(--ok); }
+
+/* tags */
+.tag {
+  display: inline-block; padding: .1rem .5rem; border-radius: 3px;
+  font-size: .72rem; text-transform: uppercase; letter-spacing: .5px;
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--dim);
+  margin-right: .25rem;
+}
+.tag.danger { color: #e5a0a0; border-color: #5a2626; }
+.tag.ok { color: #a6c9a6; border-color: #33502f; }
+
+/* details list */
+.details { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1.2rem; }
+.details dt { color: var(--dim); font-size: .85rem; }
+.details dd { margin: 0; }
+
+/* table */
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .9rem; }
+th, td { padding: .6rem .7rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--dim); font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .5px; }
+tbody tr:hover { background: var(--panel-2); }
+.row-banned { opacity: .55; }
+.actions-col { width: 1%; }
+/* The routine actions keep their own non-wrapping row. Without this an open
+   <details> becomes a tall inline-block and its inline siblings sink to its
+   baseline instead of staying put. */
+.actions { min-width: 290px; }
+.actions-row { display: flex; gap: .3rem; flex-wrap: nowrap; align-items: flex-start; }
+.searchbar { display: flex; gap: .5rem; align-items: center; }
+.searchbar input { max-width: 320px; }
+.searchbar .button { margin-top: 0; }
+
+.danger-zone { margin-top: .35rem; }
+.danger-zone summary { display: inline-block; list-style: none; }
+.danger-zone summary::-webkit-details-marker { display: none; }
+.danger-zone form { white-space: normal; max-width: 320px; padding: .6rem 0; }
+
+/* one-shot secret */
+.reveal {
+  background: #201a15; border: 1px solid var(--gold); border-radius: 6px;
+  padding: 1rem 1.2rem; margin-bottom: 1.2rem;
+}
+.secret {
+  font-family: Consolas, "Courier New", monospace; font-size: 1.25rem;
+  letter-spacing: 1px; color: var(--gold); user-select: all;
+  background: #100e0c; padding: .6rem .8rem; border-radius: 4px;
+  display: inline-block;
+}
+
+@media (max-width: 640px) {
+  .hero h1 { font-size: 2rem; }
+  .topbar { flex-direction: column; align-items: flex-start; }
+}

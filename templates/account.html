@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Account - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>{{ user['username'] }}</h1>
+  <dl class="details">
+    <dt>Online ID</dt><dd>{{ user['username'] }}</dd>
+    <dt>Email</dt><dd>{{ user['email'] }}</dd>
+    <dt>Status</dt>
+    <dd>
+      {% if user['banned'] %}<span class="tag danger">Banned</span>
+      {% else %}<span class="tag ok">Active</span>{% endif %}
+      {% if user['admin'] %}<span class="tag">Administrator</span>{% endif %}
+    </dd>
+  </dl>
+  <p><a class="button" href="{{ url_for('account.change_password') }}">Change password</a></p>
+  <p class="muted">
+    Use this Online ID and password in the emulator's shadNet settings.
+    Changing the password here means changing it there too.
+  </p>
+</section>
+{% endblock %}

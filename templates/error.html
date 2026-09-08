@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1 class="errcode">{{ code }}</h1>
+  <h2>{{ title }}</h2>
+  {% if message %}<p>{{ message }}</p>{% endif %}
+  <p><a class="button ghost" href="{{ url_for('public.index') }}">Back to the start</a></p>
+</section>
+{% endblock %}

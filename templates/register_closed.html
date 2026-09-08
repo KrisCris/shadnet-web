@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Registration closed - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>Registration is closed</h1>
+  <p>The server owner has turned off new registrations.</p>
+  {% if admin_contact %}<p>Get in touch: {{ admin_contact }}</p>{% endif %}
+</section>
+{% endblock %}
