@@ -33,13 +33,18 @@ USER shadnet
 # Config comes entirely from the environment in a container; no webui.cfg is
 # baked into the image. See docker-compose.yml for the variables.
 #
-# SHADNET_WEB_HOST is 0.0.0.0 because a container's own loopback is reachable
-# by nothing at all. What decides exposure is the published port: compose
-# binds it to 127.0.0.1. A bare `docker run --network host` would not, so
-# pass -e SHADNET_WEB_HOST=127.0.0.1 if you use one.
+# SHADNET_WEB_HOST defaults to 0.0.0.0 because a container's own loopback is
+# reachable by nothing at all. Under host networking -- which is what compose
+# uses -- that makes it the whole of the exposure decision, so compose always
+# sets it explicitly from WEB_BIND_HOST. Pass -e SHADNET_WEB_HOST=127.0.0.1
+# if you start this image with a bare `docker run`.
+#
+# SHADNET_SERVER_HOST is deliberately absent: left unset, the site tells
+# players whichever hostname they reached it on, which is correct without
+# being configured and cannot go stale when a dynamic IP changes. Set it only
+# when the game server is somewhere this website is not.
 ENV SHADNET_MEMBER_API_URL=http://127.0.0.1:31360 \
     SHADNET_ADMIN_API_URL=http://127.0.0.1:31350 \
-    SHADNET_SERVER_HOST=127.0.0.1 \
     SHADNET_SERVER_PORT=31313 \
     SHADNET_WEB_HOST=0.0.0.0 \
     SHADNET_WEB_PORT=8080
