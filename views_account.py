@@ -3,8 +3,9 @@
 from flask import (Blueprint, current_app, flash, redirect, render_template,
                    request, session, url_for)
 
-import passwords
-from security import check_csrf, current_user, login_required
+from api import ApiError
+from security import (MEMBER_TOKEN_KEY, check_csrf, current_user,
+                      login_required, member_api)
 
 bp = Blueprint("account", __name__, url_prefix="/account")
 
@@ -12,10 +13,8 @@ bp = Blueprint("account", __name__, url_prefix="/account")
 @bp.route("/")
 @login_required
 def overview():
-    user = current_user()
-    cfg = current_app.shadnet_config
-    # account.token is the WebApi bearer credential; it is never rendered.
-    return render_template("account.html", user=user, cfg=cfg)
+    return render_template("account.html", user=current_user(),
+                           cfg=current_app.shadnet_config)
 
 
 @bp.route("/password", methods=["GET", "POST"])
@@ -30,26 +29,33 @@ def change_password():
         new = request.form.get("new_password", "")
         confirm = request.form.get("confirm_password", "")
 
+        # The server checks the current password itself, and counts a wrong
+        # one towards its throttle. These checks are only about the parts it
+        # cannot know: that the member typed the new password the same way
+        # twice, and that it is actually a change.
         error = None
-        if not passwords.verify_password(current, bytes(user["salt"]), bytes(user["hash"])):
-            error = "Your current password is not correct."
-        elif len(new) < cfg.min_password_length:
+        if len(new) < cfg.min_password_length:
             error = "New password must be at least %d characters." % cfg.min_password_length
         elif new != confirm:
             error = "The two new passwords do not match."
         elif new == current:
             error = "The new password must be different from the current one."
-
         if error:
             flash(error, "error")
             return render_template("password.html", user=user, cfg=cfg), 400
 
-        salt = passwords.generate_salt()
-        current_app.store.set_password(user["user_id"], passwords.hash_password(new, salt), salt)
-        current_app.logger.info("password changed by user: %s", user["username"])
+        try:
+            member_api().set_password(
+                session[MEMBER_TOKEN_KEY], current, new)
+        except ApiError as exc:
+            flash(str(exc), "error")
+            return render_template("password.html", user=user, cfg=cfg), (
+                503 if exc.is_unreachable else 400)
 
-        # Force a fresh sign-in so any other session with the old password
-        # cannot keep acting as this account.
+        current_app.logger.info("password changed by user: %s", user["npid"])
+        # The server revokes this member's tokens on a password change, so the
+        # session is already dead; clear it rather than show pages that would
+        # fail on the next click.
         session.clear()
         flash("Password changed. Sign in again with your new password, and "
               "update it in the emulator's shadNet settings too.", "success")

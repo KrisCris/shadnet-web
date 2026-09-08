@@ -18,20 +18,38 @@ AdminContact=
 BehindReverseProxy=false
 
 [shadnet]
-; Full path to the server's SQLite database. The site must run on the same
-; machine as shadnet.exe, because ban/delete/password changes are written
-; here directly -- the server exposes no command for them.
-DatabasePath=C:\path\to\shadnet\db\shadnet.db
-; Where shadnet.exe listens. Used only to create accounts, so that the
-; server keeps enforcing its own rules (invite key, name and email checks).
+; The server's member API: registration, sign-in, and each player's own
+; account. shadnet.cfg must have MemberApiEnabled=true, and MemberApiHost
+; must be an address this site can reach (127.0.0.1 only works if the site
+; runs on the same machine).
+MemberApiUrl=http://127.0.0.1:31360
+; Must equal MemberApiKey in shadnet.cfg. If that setting is empty the
+; server generates one on first start and writes it back to shadnet.cfg;
+; copy it here. Leave this empty only if the server's is also empty, which
+; means anyone who can reach the port can register accounts.
+MemberApiKey=
+
+; The admin API: the user list, bans, kicks, resets and the audit log.
+; Leave the URL empty to run a members-only site with no admin pages at all.
+AdminApiUrl=http://127.0.0.1:31350
+; Must equal AdminApiKey in shadnet.cfg -- generated on first start.
+AdminApiKey=
+
+; Where shadnet.exe itself listens. Shown to players so they know what to
+; type into the emulator; the site never connects to it.
 Host=127.0.0.1
 Port=31313
+
 ; Leave EMPTY to make visitors type the invite key on the registration form.
 ; Set it to your server's RegistrationSecretKey to let anyone who can reach
-; this site register without typing a key.
+; this site register without typing a key. Whether a key is needed at all is
+; the server's decision, not this file's.
 RegistrationSecretKey=
 
 [policy]
+; Close sign-ups without touching the server. shadNet itself has no such
+; switch: it only decides whether an invite key is required, so this is the
+; only way to turn registration off on the website.
 RegistrationEnabled=true
 MinPasswordLength=8
 RegisterLimitPerHour=10

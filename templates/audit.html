@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Audit log - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Audit log</h1>
+  <p class="muted">
+    Every administrative action the server recorded, whoever performed it --
+    through this site, the admin API directly, or another tool.
+  </p>
+
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th><th>Reason</th></tr>
+    </thead>
+    <tbody>
+    {% for e in entries %}
+      <tr>
+        <td class="dim">{{ e['timestamp'] | ts }}</td>
+        <td>{{ e['actorNpid'] }}</td>
+        <td>{{ e['action'] }}</td>
+        <td>{{ e['targetNpid'] or '-' }}</td>
+        <td class="dim">{{ e['reason'] or '-' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="dim">Nothing recorded yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  {% if has_prev or has_next %}
+  <p class="pager">
+    {% if has_prev %}
+      <a class="button ghost" href="{{ url_for('admin.audit', offset=offset - page_size) }}">Newer</a>
+    {% endif %}
+    {% if has_next %}
+      <a class="button ghost" href="{{ url_for('admin.audit', offset=offset + page_size) }}">Older</a>
+    {% endif %}
+  </p>
+  {% endif %}
+
+  <p class="muted"><a href="{{ url_for('admin.users') }}">Back to accounts</a></p>
+</section>
+{% endblock %}

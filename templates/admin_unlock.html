@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Admin sign-in - {{ site_name }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>Unlock admin tools</h1>
+  <p class="muted">
+    Confirm your password to open an administrator session as
+    <strong>{{ user['npid'] }}</strong>. Bans, resets and deletions are
+    recorded against this account in the server's audit log.
+  </p>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required
+           autocomplete="current-password" autofocus>
+    <button class="button" type="submit">Unlock</button>
+  </form>
+  <p class="muted">
+    <a href="{{ url_for('account.overview') }}">Back to your account</a>
+  </p>
+</section>
+{% endblock %}

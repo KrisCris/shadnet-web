@@ -8,16 +8,30 @@
   </p>
   {% if not current_user() %}
   <p class="cta">
-    <a class="button" href="{{ url_for('public.register') }}">Create an account</a>
+    {% if cfg.registration_enabled %}
+      <a class="button" href="{{ url_for('public.register') }}">Create an account</a>
+    {% endif %}
     <a class="button ghost" href="{{ url_for('public.login') }}">Sign in</a>
   </p>
   {% endif %}
 </section>
 
-{% if stats %}
-<section class="stats">
-  <div class="stat"><strong>{{ stats.total }}</strong><span>hunters registered</span></div>
-  <div class="stat"><strong>{{ stats.admins }}</strong><span>administrators</span></div>
+{% if outage %}
+<section class="panel">
+  <h2>Server unavailable</h2>
+  <p class="muted">
+    The game server is not answering right now, so accounts cannot be created
+    or signed in to. It is probably restarting; try again in a few minutes.
+    {% if admin_contact %}If this persists, tell {{ admin_contact }}.{% endif %}
+  </p>
+</section>
+{% elif not cfg.registration_enabled %}
+<section class="panel">
+  <h2>Registration is closed</h2>
+  <p class="muted">
+    The server owner is not accepting new accounts at the moment.
+    {% if admin_contact %}Ask {{ admin_contact }} if you think that is a mistake.{% endif %}
+  </p>
 </section>
 {% endif %}
 
@@ -26,7 +40,7 @@
   <ol class="steps">
     <li>Register an Online ID above.</li>
     <li>In the emulator, open the shadNet settings and enter that Online ID and password.</li>
-    <li>Point the server address at this machine, then start the game.</li>
+    <li>Point the server address at <code>{{ cfg.server_host }}:{{ cfg.server_port }}</code>, then start the game.</li>
   </ol>
 </section>
 {% endblock %}

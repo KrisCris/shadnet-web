@@ -7,7 +7,7 @@ python -m venv .venv || goto :fail
 ".venv\Scripts\python.exe" -m pip install flask waitress || goto :fail
 if not exist "webui.cfg" copy "webui.cfg.example" "webui.cfg" >nul
 echo.
-echo Done. Edit webui.cfg (especially DatabasePath), then run run.bat.
+echo Done. Edit webui.cfg (the API URLs and keys), then run run.bat.
 pause
 exit /b 0
 :fail

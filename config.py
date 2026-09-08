@@ -3,6 +3,10 @@
 Everything that decides *who can reach this site* lives in webui.cfg, never
 in code.  Host defaults to 127.0.0.1: the site is private until the operator
 deliberately widens it.
+
+The site talks to shadNet over its two REST APIs and holds no database
+handle of its own, so what it needs from the operator is a base URL and an
+API key for each.
 """
 
 import configparser
@@ -11,9 +15,9 @@ import secrets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # SHADNET_WEB_CONFIG lets you point at an alternate config -- used by the
-# test suite to run against a throwaway server and database.
+# test suite to run against a throwaway server.
 CONFIG_PATH = os.environ.get("SHADNET_WEB_CONFIG") or os.path.join(HERE, "webui.cfg")
-INSTANCE_DIR = os.path.join(HERE, "instance")
+INSTANCE_DIR = os.environ.get("SHADNET_WEB_INSTANCE") or os.path.join(HERE, "instance")
 
 
 class ConfigError(Exception):
@@ -29,7 +33,10 @@ ENV_OVERRIDES = {
     ("web", "SiteName"): "SHADNET_WEB_SITE_NAME",
     ("web", "AdminContact"): "SHADNET_WEB_ADMIN_CONTACT",
     ("web", "BehindReverseProxy"): "SHADNET_WEB_BEHIND_PROXY",
-    ("shadnet", "DatabasePath"): "SHADNET_DB_PATH",
+    ("shadnet", "MemberApiUrl"): "SHADNET_MEMBER_API_URL",
+    ("shadnet", "MemberApiKey"): "SHADNET_MEMBER_API_KEY",
+    ("shadnet", "AdminApiUrl"): "SHADNET_ADMIN_API_URL",
+    ("shadnet", "AdminApiKey"): "SHADNET_ADMIN_API_KEY",
     ("shadnet", "Host"): "SHADNET_SERVER_HOST",
     ("shadnet", "Port"): "SHADNET_SERVER_PORT",
     ("shadnet", "RegistrationSecretKey"): "SHADNET_REGISTRATION_KEY",
@@ -39,20 +46,33 @@ ENV_OVERRIDES = {
     ("policy", "LoginLimitPer15Min"): "SHADNET_LOGIN_LIMIT_PER_15MIN",
 }
 
+# The one setting with no sensible default; its presence in the environment is
+# how we recognise a container configured entirely from docker-compose.
+REQUIRED_ENV = ENV_OVERRIDES[("shadnet", "MemberApiUrl")]
+
 
 class Config:
     def __init__(self, path: str = None):
         path = path or CONFIG_PATH
-        if not os.path.exists(path):
+        # interpolation=None so '%' in keys and passwords is not special.
+        cp = configparser.ConfigParser(interpolation=None)
+        if os.path.exists(path):
+            cp.read(path, encoding="utf-8")
+            self.path = path
+        elif os.environ.get(REQUIRED_ENV):
+            # No file, but the environment supplies the one setting that has no
+            # default. This is the container case: docker-compose passes every
+            # value, so baking a webui.cfg into the image would only give the
+            # operator a second place to look.
+            self.path = "the environment"
+        else:
             raise ConfigError(
                 "Config file not found: %s\n"
-                "Copy webui.cfg.example to webui.cfg and edit it." % path
+                "Copy webui.cfg.example to webui.cfg and edit it,\n"
+                "or set %s to configure from the environment instead."
+                % (path, REQUIRED_ENV)
             )
-        # interpolation=None so '%' in passwords/paths is not special.
-        cp = configparser.ConfigParser(interpolation=None)
-        cp.read(path, encoding="utf-8")
         self._cp = cp
-        self.path = path
 
         # [web] -- exposure.  Loopback unless the operator says otherwise.
         self.bind_host = self._get("web", "Host", "127.0.0.1")
@@ -61,24 +81,50 @@ class Config:
         self.admin_contact = self._get("web", "AdminContact", "")
         self.behind_proxy = self._get_bool("web", "BehindReverseProxy", False)
 
-        # [shadnet] -- where the server and its database live.
-        self.db_path = self._get("shadnet", "DatabasePath", "")
-        if not self.db_path:
-            raise ConfigError("shadnet.DatabasePath must be set in %s" % path)
-        self.db_path = os.path.abspath(os.path.expandvars(self.db_path))
+        # [shadnet] -- the two REST APIs.
+        self.member_api_url = self._get("shadnet", "MemberApiUrl", "").rstrip("/")
+        if not self.member_api_url:
+            raise ConfigError(
+                "shadnet.MemberApiUrl must be set in %s.\n"
+                "It is the base URL of shadNet's member API, e.g. "
+                "http://127.0.0.1:31360 -- and the server needs "
+                "MemberApiEnabled=true for it to answer." % self.path
+            )
+        self.member_api_key = self._get("shadnet", "MemberApiKey", "")
+        # Optional: without it the site still works, minus every admin page.
+        self.admin_api_url = self._get("shadnet", "AdminApiUrl", "").rstrip("/")
+        self.admin_api_key = self._get("shadnet", "AdminApiKey", "")
+
+        # Shown on the landing page so players know what to type into the
+        # emulator. Not used to connect: the site never speaks the game
+        # protocol.
         self.server_host = self._get("shadnet", "Host", "127.0.0.1")
         self.server_port = self._get_int("shadnet", "Port", 31313)
         # If set, the site supplies the key itself and never shows the field.
-        # If empty, the registration form asks the visitor for it.
+        # If empty, the registration form asks the visitor for it -- but only
+        # when the server says a key is required, which /member/v1/status
+        # reports at runtime.
         self.registration_secret_key = self._get("shadnet", "RegistrationSecretKey", "")
 
-        # [policy]
+        # [policy] -- limits this site applies before it calls the API at all.
+        # The server has its own per-peer throttles; these exist so obvious
+        # abuse never reaches it.
+        #
+        # RegistrationEnabled is this site's switch, not a mirror of a server
+        # setting: shadNet has none. Its /member/v1/status reports only whether
+        # an invite key is required, so closing sign-ups without restarting the
+        # server has to happen here.
         self.registration_enabled = self._get_bool("policy", "RegistrationEnabled", True)
         self.min_password_length = self._get_int("policy", "MinPasswordLength", 8)
         self.register_limit_per_hour = self._get_int("policy", "RegisterLimitPerHour", 10)
         self.login_limit_per_15min = self._get_int("policy", "LoginLimitPer15Min", 20)
 
         self.session_secret = self._load_or_create_session_secret()
+
+    @property
+    def admin_enabled(self) -> bool:
+        """Whether this deployment offers the admin pages at all."""
+        return bool(self.admin_api_url)
 
     def _get(self, section, key, default):
         env_name = ENV_OVERRIDES.get((section, key))

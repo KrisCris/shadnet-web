@@ -2,18 +2,27 @@
 {% block title %}Account - {{ site_name }}{% endblock %}
 {% block content %}
 <section class="panel narrow">
-  <h1>{{ user['username'] }}</h1>
+  <h1>{{ user['npid'] }}</h1>
   <dl class="details">
-    <dt>Online ID</dt><dd>{{ user['username'] }}</dd>
+    <dt>Online ID</dt><dd>{{ user['npid'] }}</dd>
     <dt>Email</dt><dd>{{ user['email'] }}</dd>
+    <dt>Registered</dt><dd>{{ user['creation'] | ts }}</dd>
+    <dt>Last sign-in</dt><dd>{{ user['lastLogin'] | ts }}</dd>
+    {% if user['clientVersion'] %}
+    <dt>Emulator</dt><dd>{{ user['clientVersion'] }}</dd>
+    {% endif %}
     <dt>Status</dt>
     <dd>
-      {% if user['banned'] %}<span class="tag danger">Banned</span>
-      {% else %}<span class="tag ok">Active</span>{% endif %}
+      <span class="tag ok">Active</span>
       {% if user['admin'] %}<span class="tag">Administrator</span>{% endif %}
     </dd>
   </dl>
-  <p><a class="button" href="{{ url_for('account.change_password') }}">Change password</a></p>
+  <p>
+    <a class="button" href="{{ url_for('account.change_password') }}">Change password</a>
+    {% if user['admin'] and admin_enabled %}
+    <a class="button ghost" href="{{ url_for('admin.users') }}">Admin tools</a>
+    {% endif %}
+  </p>
   <p class="muted">
     Use this Online ID and password in the emulator's shadNet settings.
     Changing the password here means changing it there too.

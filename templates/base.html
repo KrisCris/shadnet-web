@@ -13,7 +13,7 @@
     {% set u = current_user() %}
     {% if u %}
       <a href="{{ url_for('account.overview') }}">Account</a>
-      {% if u['admin'] %}<a href="{{ url_for('admin.users') }}">Admin</a>{% endif %}
+      {% if u['admin'] and admin_enabled %}<a href="{{ url_for('admin.users') }}">Admin</a>{% endif %}
       <form class="inline" method="post" action="{{ url_for('public.logout') }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <button class="linkish" type="submit">Sign out</button>

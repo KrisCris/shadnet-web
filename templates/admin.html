@@ -2,7 +2,16 @@
 {% block title %}Administration - {{ site_name }}{% endblock %}
 {% block content %}
 <section class="panel">
-  <h1>Administration</h1>
+  <div class="panel-head">
+    <h1>Administration</h1>
+    <div class="panel-head-actions">
+      <a class="button ghost" href="{{ url_for('admin.audit') }}">Audit log</a>
+      <form class="inline" method="post" action="{{ url_for('admin.lock') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="button ghost" type="submit">Lock admin tools</button>
+      </form>
+    </div>
+  </div>
 
   {% if reset_result and reset_password %}
   <div class="reveal">
@@ -16,9 +25,10 @@
   {% endif %}
 
   <div class="stats">
-    <div class="stat"><strong>{{ stats.total }}</strong><span>accounts</span></div>
-    <div class="stat"><strong>{{ stats.banned }}</strong><span>banned</span></div>
-    <div class="stat"><strong>{{ stats.admins }}</strong><span>administrators</span></div>
+    <div class="stat"><strong>{{ stats.totalUsers }}</strong><span>accounts</span></div>
+    <div class="stat"><strong>{{ stats.onlineUsers }}</strong><span>online now</span></div>
+    <div class="stat"><strong>{{ stats.bannedUsers }}</strong><span>banned</span></div>
+    <div class="stat"><strong>{{ stats.adminUsers }}</strong><span>administrators</span></div>
   </div>
 
   <form class="searchbar" method="get">
@@ -37,57 +47,84 @@
     </thead>
     <tbody>
     {% for u in users %}
+      {# /member/v1/me reports no userId, so identify yourself by
+         Online ID -- which is unique in the database anyway. #}
+      {% set is_me = u['npid'] == me['npid'] %}
       <tr {% if u['banned'] %}class="row-banned"{% endif %}>
-        <td class="num">{{ u['user_id'] }}</td>
+        <td class="num">{{ u['userId'] }}</td>
         <td>
-          {{ u['username'] }}
-          {% if u['user_id'] == me['user_id'] %}<span class="tag">you</span>{% endif %}
+          {{ u['npid'] }}
+          {% if is_me %}<span class="tag">you</span>{% endif %}
         </td>
         <td class="dim">{{ u['email'] }}</td>
         <td class="dim">{{ u['creation'] | ts }}</td>
-        <td class="dim">{{ u['last_login'] | ts }}</td>
+        <td class="dim">{{ u['lastLogin'] | ts }}</td>
         <td>
+          {% if u['online'] %}<span class="tag ok">online</span>{% endif %}
           {% if u['banned'] %}<span class="tag danger">banned</span>{% endif %}
           {% if u['admin'] %}<span class="tag">admin</span>{% endif %}
-          {% if not u['banned'] and not u['admin'] %}<span class="dim">-</span>{% endif %}
+          {% if not u['online'] and not u['banned'] and not u['admin'] %}<span class="dim">-</span>{% endif %}
         </td>
         <td class="actions">
           <div class="actions-row">
+          {# Every form carries the current search and page so an action does
+             not throw the admin back to the top of an unfiltered list. #}
           <form class="inline" method="post" action="{{ url_for('admin.ban') }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-            <input type="hidden" name="user_id" value="{{ u['user_id'] }}">
+            <input type="hidden" name="user_id" value="{{ u['userId'] }}">
+            <input type="hidden" name="npid" value="{{ u['npid'] }}">
+            <input type="hidden" name="q" value="{{ search }}">
+            <input type="hidden" name="offset" value="{{ offset }}">
             <input type="hidden" name="action" value="{{ 'unban' if u['banned'] else 'ban' }}">
-            <button class="mini" type="submit"
-                    {% if u['user_id'] == me['user_id'] %}disabled{% endif %}>
+            <button class="mini" type="submit" {% if is_me %}disabled{% endif %}>
               {{ 'Unban' if u['banned'] else 'Ban' }}
             </button>
           </form>
 
           <form class="inline" method="post" action="{{ url_for('admin.admin_flag') }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-            <input type="hidden" name="user_id" value="{{ u['user_id'] }}">
+            <input type="hidden" name="user_id" value="{{ u['userId'] }}">
+            <input type="hidden" name="npid" value="{{ u['npid'] }}">
+            <input type="hidden" name="q" value="{{ search }}">
+            <input type="hidden" name="offset" value="{{ offset }}">
             <input type="hidden" name="action" value="{{ 'demote' if u['admin'] else 'promote' }}">
             <button class="mini" type="submit">{{ 'Demote' if u['admin'] else 'Promote' }}</button>
           </form>
 
+          <form class="inline" method="post" action="{{ url_for('admin.kick') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="user_id" value="{{ u['userId'] }}">
+            <input type="hidden" name="npid" value="{{ u['npid'] }}">
+            <input type="hidden" name="q" value="{{ search }}">
+            <input type="hidden" name="offset" value="{{ offset }}">
+            <button class="mini" type="submit" {% if not u['online'] %}disabled{% endif %}
+                    data-confirm="Disconnect {{ u['npid'] }} from the server?">Kick</button>
+          </form>
+
           <form class="inline" method="post" action="{{ url_for('admin.reset_password') }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-            <input type="hidden" name="user_id" value="{{ u['user_id'] }}">
-            <button class="mini" type="submit" data-confirm="Generate a new password for {{ u['username'] }}?">Reset password</button>
+            <input type="hidden" name="user_id" value="{{ u['userId'] }}">
+            <input type="hidden" name="npid" value="{{ u['npid'] }}">
+            <input type="hidden" name="q" value="{{ search }}">
+            <input type="hidden" name="offset" value="{{ offset }}">
+            <button class="mini" type="submit" data-confirm="Generate a new password for {{ u['npid'] }}?">Reset password</button>
           </form>
           </div>
 
-          {% if u['user_id'] != me['user_id'] %}
+          {% if not is_me %}
           <details class="danger-zone">
             <summary class="mini danger">Delete</summary>
             <form method="post" action="{{ url_for('admin.delete') }}">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-              <input type="hidden" name="user_id" value="{{ u['user_id'] }}">
-              <p class="hint">Type <strong>{{ u['username'] }}</strong> to confirm. This also removes their scores and friendships, and cannot be undone.</p>
-              <input name="confirm_username" placeholder="{{ u['username'] }}"
+              <input type="hidden" name="user_id" value="{{ u['userId'] }}">
+              <input type="hidden" name="npid" value="{{ u['npid'] }}">
+              <input type="hidden" name="q" value="{{ search }}">
+              <input type="hidden" name="offset" value="{{ offset }}">
+              <p class="hint">Type <strong>{{ u['npid'] }}</strong> to confirm. This also removes their scores and friendships, and cannot be undone.</p>
+              <input name="confirm_username" placeholder="{{ u['npid'] }}"
                      autocapitalize="none" spellcheck="false" required>
               <button class="mini danger" type="submit"
-                      data-confirm="Permanently delete {{ u['username'] }}?">Delete permanently</button>
+                      data-confirm="Permanently delete {{ u['npid'] }}?">Delete permanently</button>
             </form>
           </details>
           {% endif %}
@@ -99,6 +136,18 @@
     </tbody>
   </table>
   </div>
+
+  {% if has_prev or has_next %}
+  <p class="pager">
+    {% if has_prev %}
+      <a class="button ghost" href="{{ url_for('admin.users', q=search, offset=offset - page_size) }}">Previous</a>
+    {% endif %}
+    <span class="dim">{{ offset + 1 }}-{{ offset + users|length }} of {{ total }}</span>
+    {% if has_next %}
+      <a class="button ghost" href="{{ url_for('admin.users', q=search, offset=offset + page_size) }}">Next</a>
+    {% endif %}
+  </p>
+  {% endif %}
 
   <p class="muted">
     Promoting someone also lets them delete other players' accounts from

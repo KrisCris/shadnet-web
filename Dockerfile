@@ -2,12 +2,9 @@
 #
 # shadNet web frontend.
 #
-# This container shares the shadNet server's SQLite database on a volume,
-# because the fork this was written against exposes no management API. That
-# makes the uid below load-bearing: SQLite needs write access to the database
-# file AND to its directory, for the -wal and -shm files. It must match the
-# uid the shadnet container runs as, or every write will fail with
-# "attempt to write a readonly database".
+# The site talks to shadNet over its member and admin REST APIs and touches
+# no database, so this container shares nothing with the server container --
+# no volume, and no uid that has to match.
 
 FROM python:3.13-slim AS runtime
 
@@ -19,8 +16,8 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py config.py protocol.py store.py passwords.py security.py \
-     views_public.py views_account.py views_admin.py admin_cli.py ./
+COPY app.py api.py config.py security.py \
+     views_public.py views_account.py views_admin.py ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 
@@ -35,7 +32,13 @@ USER shadnet
 
 # Config comes entirely from the environment in a container; no webui.cfg is
 # baked into the image. See docker-compose.yml for the variables.
-ENV SHADNET_DB_PATH=/data/db/shadnet.db \
+#
+# SHADNET_WEB_HOST is 0.0.0.0 because a container's own loopback is reachable
+# by nothing at all. What decides exposure is the published port: compose
+# binds it to 127.0.0.1. A bare `docker run --network host` would not, so
+# pass -e SHADNET_WEB_HOST=127.0.0.1 if you use one.
+ENV SHADNET_MEMBER_API_URL=http://127.0.0.1:31360 \
+    SHADNET_ADMIN_API_URL=http://127.0.0.1:31350 \
     SHADNET_SERVER_HOST=127.0.0.1 \
     SHADNET_SERVER_PORT=31313 \
     SHADNET_WEB_HOST=0.0.0.0 \

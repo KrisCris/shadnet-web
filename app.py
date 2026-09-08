@@ -2,6 +2,10 @@ r"""shadNet web frontend -- entrypoint and application factory.
 
 Run with:  run.bat        (or)   .venv\Scripts\python.exe app.py
 Bind address and every other deployment knob come from webui.cfg.
+
+The site keeps no state of its own beyond a session cookie: accounts, bans
+and admin rights all live in shadNet, reached over its member and admin REST
+APIs.
 """
 
 import datetime
@@ -11,9 +15,9 @@ import sys
 
 from flask import Flask, render_template
 
+from api import AdminApi, MemberApi
 from config import Config, ConfigError
 from security import csrf_token, current_user
-from store import Store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -35,7 +39,10 @@ def create_app(config: Config = None) -> Flask:
     )
 
     app.shadnet_config = cfg
-    app.store = Store(cfg.db_path)
+    app.member_api = MemberApi(cfg.member_api_url, cfg.member_api_key)
+    # None when no admin URL is configured; the admin blueprint refuses to run
+    # in that case rather than failing per request.
+    app.admin_api = AdminApi(cfg.admin_api_url, cfg.admin_api_key) if cfg.admin_enabled else None
 
     import views_account
     import views_admin
@@ -47,7 +54,7 @@ def create_app(config: Config = None) -> Flask:
 
     @app.template_filter("ts")
     def format_timestamp(value):
-        """Render account_timestamp unix seconds; blank for never-logged-in."""
+        """Render unix seconds; 'never' for a field the server left at zero."""
         if not value:
             return "never"
         try:
@@ -62,6 +69,7 @@ def create_app(config: Config = None) -> Flask:
             "current_user": current_user,
             "site_name": cfg.site_name,
             "admin_contact": cfg.admin_contact,
+            "admin_enabled": cfg.admin_enabled,
         }
 
     @app.after_request
@@ -117,12 +125,18 @@ def main() -> int:
         print("Configuration problem:\n  %s" % exc, file=sys.stderr)
         return 2
 
-    if not os.path.exists(cfg.db_path):
-        print("Warning: shadNet database not found at\n  %s\n"
-              "Start shadnet.exe once to create it, or fix DatabasePath in webui.cfg.\n"
-              % cfg.db_path, file=sys.stderr)
-
     app = create_app(cfg)
+
+    # A quick reachability check, printed rather than fatal: the server may
+    # simply not be up yet, and the site is useful the moment it is.
+    from api import ApiError
+
+    try:
+        status = app.member_api.status()
+        member_state = "ok, registration %s" % (
+            "open" if status.get("registrationOpen") else "closed")
+    except ApiError as exc:
+        member_state = "NOT REACHABLE - %s" % exc
 
     print("")
     print("  %s" % cfg.site_name)
@@ -130,12 +144,13 @@ def main() -> int:
     print("  URL         http://%s:%d" % (
         "127.0.0.1" if cfg.bind_host in ("0.0.0.0", "::") else cfg.bind_host, cfg.bind_port))
     print("  Reachable   %s" % cfg.describe_exposure())
-    print("  Database    %s" % cfg.db_path)
-    print("  shadNet     %s:%d" % (cfg.server_host, cfg.server_port))
-    print("  Register    %s" % (
-        "enabled" if cfg.registration_enabled else "DISABLED",))
+    print("  Member API  %s  (%s)" % (cfg.member_api_url, member_state))
+    print("  Admin API   %s" % (cfg.admin_api_url or "not configured - admin pages disabled"))
+    print("  Game server %s:%d  (shown to players, not connected to)"
+          % (cfg.server_host, cfg.server_port))
     print("  Secret key  %s" % (
-        "supplied by the site" if cfg.registration_secret_key else "visitor must type it"))
+        "supplied by the site" if cfg.registration_secret_key
+        else "visitor must type it, if the server requires one"))
     print("  ------------------------------------------------------------")
     print("  Press Ctrl+C to stop.")
     print("")

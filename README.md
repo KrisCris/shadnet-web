@@ -7,24 +7,41 @@ thehuntersdream.com, for your own server.
 Scope is deliberately narrow: **accounts only**. No friends UI, no
 scoreboards, no session browser.
 
+It is a client of shadNet's REST APIs and keeps no data of its own, so it
+does not need to run on the same machine as the server — only somewhere that
+can reach those two ports.
+
 ---
 
 ## Quick start
 
-1. Run `setup.bat` once. It creates `.venv`, installs Flask and Waitress, and
+1. In `shadnet.cfg`, turn the member API on and give both APIs a key:
+
+   ```ini
+   MemberApiEnabled=true
+   MemberApiHost=127.0.0.1
+   MemberApiPort=31360
+   MemberApiKey=<openssl rand -hex 32>
+   AdminApiEnabled=true
+   AdminApiHost=127.0.0.1
+   AdminApiPort=31350
+   AdminApiKey=<openssl rand -hex 32>
+   ApiTrustedProxies=local
+   ```
+
+   Leaving a key blank does not disable it: the server generates one on first
+   start and writes it back to `shadnet.cfg`, and then only the server knows
+   it. Copy it out, or set it yourself.
+
+2. Run `setup.bat` once. It creates `.venv`, installs Flask and Waitress, and
    copies `webui.cfg.example` to `webui.cfg`.
-2. Edit `webui.cfg`. The one setting you *must* get right is
-   `DatabasePath` — the full path to your server's `db\shadnet.db`.
-3. Start `shadnet.exe` (needed for registration).
-4. Run `run.bat`, then open <http://127.0.0.1:8080>.
-5. Register your account, then make it an administrator:
-
-   ```
-   admin.bat promote YourOnlineID
-   ```
-
-   A fresh shadNet database has no administrator, and the server never
-   creates one — so this first promotion has to happen from the command line.
+3. Edit `webui.cfg`: the API URLs and the two keys must match step 1.
+4. Start `shadnet.exe`.
+5. Run `run.bat`, then open <http://127.0.0.1:8080>.
+6. Register your account, then make it an administrator by adding it to
+   `AdminsList` in `shadnet.cfg` and restarting the server. It promotes every
+   listed account at startup — but the account has to exist first, which is
+   why you register before promoting.
 
 ---
 
@@ -46,83 +63,80 @@ see at a glance whether you have widened it.
 
 ### The invite key
 
-Registration is gated by your server's `RegistrationSecretKey` (set in
-`shadnet.cfg`, not here). Two ways to run it:
+Whether a key is needed at all is your server's decision:
+`RegistrationSecretKey` in `shadnet.cfg`. The site asks
+`/member/v1/status` at page load and shows the field only if the server says
+one is required. What you choose here is who types it:
 
-- **`[shadnet] RegistrationSecretKey` empty** (default) — the registration
-  form shows an "Invite key" box and the visitor must know the key. Use this
-  if the site is reachable beyond your own machine.
+- **`[shadnet] RegistrationSecretKey` empty** (default) — the form shows an
+  "Invite key" box and the visitor must know the key. Use this if the site is
+  reachable beyond your own machine.
 - **Key filled in** — the site supplies it and the box is hidden, so anyone
   who can load the page can register. Only sensible when `Host` is loopback
   or a trusted tailnet.
 
-Either way the server does the checking; the site just passes the key along.
+`[policy] RegistrationEnabled` is separate: it closes sign-ups on the website
+without touching the server, which has no such switch of its own.
 
 ---
 
-## How it works, and why
+## How it works
 
-The shadNet server offers two interfaces, and neither one is sufficient
-alone:
+Everything goes through two REST APIs on the server:
 
-- The **TCP protocol** on port 31313 can create accounts and verify logins,
-  but has no command for changing a password, banning, promoting or listing
-  users. `SendResetToken` and `ResetPassword` exist in the `CommandType` enum
-  but are never dispatched, and `Database::BanUser` / `Database::SetAdmin`
-  are defined in C++ but never called from anywhere.
-- The **WebApi** on port 31315 is for the game, not for people. It
-  authenticates with `Authorization: Bearer <account.token>` and serves PSN
-  emulation routes (`/v1/users/...`). It has no account management at all.
+| Action | Endpoint |
+|---|---|
+| Registration | `POST /member/v1/register` |
+| Website sign-in | `POST /member/v1/login` → bearer token |
+| Who am I | `GET /member/v1/me` |
+| Change own password | `POST /member/v1/me/password` |
+| Admin sign-in | `POST /admin/v1/login` → separate bearer token |
+| User list, counts | `GET /admin/v1/users`, `/admin/v1/overview` |
+| Ban, promote, kick, reset, delete | `POST /admin/v1/users/<id>/...` |
+| Audit log | `GET /admin/v1/audit` |
 
-So the site is split in two:
+The Flask session stores those bearer tokens, never a user id, and
+`/member/v1/me` is called once per request. That keeps the server the single
+authority: a ban, a demotion, a deletion or a password change takes effect on
+the member's next click rather than at cookie expiry.
 
-| Action | Route | Reason |
-|---|---|---|
-| Register | protocol `Create` | keeps the server enforcing the invite key, the Online ID rules, the banned-domain list and uniqueness |
-| Website sign-in | local hash check | `CmdLogin` calls `UpdateLoginTime` and refuses with `LoginAlreadyLoggedIn` while the player is in-game — using it would lock people out of the site while they play |
-| Change password | direct SQLite | no server command exists |
-| Ban / promote / delete / list | direct SQLite | no server command exists |
+Earlier versions of this site wrote to the server's SQLite database directly,
+because the fork it was first written against had no such APIs. Nothing does
+that any more — there is no shared volume, no uid to match, and no
+reimplementation of the server's password hash to keep in step.
 
-**This means the site must run on the same machine as `shadnet.exe`**, since
-it opens the server's database file directly.
+### Two sign-ins for administrators
 
-### Password compatibility
+Admin actions need their own token from `/admin/v1/login`, so the site asks an
+administrator to confirm their password once per session at `/admin/unlock`.
+That is not ceremony: the admin API records every action against the token
+that performed it, so a shared API key would make the audit log say only "the
+website did it".
 
-Because password changes are written straight to the database, they have to
-reproduce `Database::HashPassword` exactly or the game would stop accepting
-the password. That function is *not* PBKDF2:
+The site offers that unlock only to accounts `/member/v1/me` reports as
+admins. A blind attempt would be counted as a failure against the admin API's
+per-peer limit — five failures block admin sign-in for five minutes, and
+every member reaches the API through this one site.
 
-```
-h = utf8(password) + salt          # 64-byte salt, so the salt is only
-repeat 100000: h = SHA256(h)       # mixed in at the very first round
-```
+### Failed logins are counted per player
 
-`passwords.py` reimplements it, and `test_e2e.py` proves it end to end:
-it changes a password through the website and then performs a genuine
-protocol login against a real `shadnet.exe`.
+Both APIs throttle failed sign-ins by peer address. Without help they would
+see only the website's address, so eight wrong passwords from anyone would
+lock out everyone for fifteen minutes. The site sends the visitor's address
+in `X-Forwarded-For`, and the server honours it only from hops listed in
+`ApiTrustedProxies` — set that to `local` (loopback plus private ranges), or
+to the site's exact address.
 
 ---
 
 ## Administration
 
-Everything in the admin page is also available from the command line, which
-is what you need for bootstrapping and for recovering if you lock yourself
-out.
+The admin pages cover the user list with search and paging, ban/unban,
+promote/demote, kick, password reset, deletion, and the audit log.
 
-```
-admin.bat list                     show every account
-admin.bat promote  <OnlineID>      grant administrator rights
-admin.bat demote   <OnlineID>      revoke them
-admin.bat passwd   <OnlineID>      set a password (prompts, or generates one)
-admin.bat ban      <OnlineID>
-admin.bat unban    <OnlineID>
-admin.bat delete   <OnlineID>      permanent; asks you to type the name
-admin.bat verify-hash <OnlineID> <password>
-```
-
-Guard rails in the web UI: you cannot ban yourself, cannot remove your own
-administrator rights, cannot remove the last administrator, and deleting an
-account requires typing its Online ID exactly.
+Guard rails: the ban button is disabled on your own row, deleting an account
+requires typing its Online ID exactly, and the server refuses to let an admin
+ban or demote themselves regardless of what the site sends.
 
 **Promoting someone is not purely cosmetic.** `account.admin` is read by the
 server at login, and `cmd_account.cpp` lets an account with `admin = 1`
@@ -133,30 +147,36 @@ built into the server, not added by this site.
 
 There is no email reset, because the server never sends mail — the `email`
 column exists only to keep accounts unique. An administrator generates a new
-password from the admin page or with `admin.bat passwd`, and it is displayed
+password from the admin page; the server generates the value, invalidates the
+old one, disconnects the player if they are online, and the site shows it
 exactly once. Hand it over through a channel you trust and have the player
 change it afterwards.
+
+There is no command-line tool any more. `curl` against the admin API does the
+same job, and creating the first administrator is `AdminsList` in
+`shadnet.cfg`.
 
 ---
 
 ## Security notes
 
-- `account.token` is the WebApi bearer credential. It is never rendered in
-  any page or written to any log, and a test asserts this.
+- The site never sees a password hash and never writes to the database.
+  Passwords are forwarded to the server, which owns the hashing.
 - CSRF tokens on every POST; sessions are `HttpOnly` + `SameSite=Lax`.
-- Sign-in and registration are rate limited per IP. `X-Forwarded-For` is
-  honoured **only** when `BehindReverseProxy=true`, because trusting it
-  otherwise would let anyone spoof past the limiter.
-- The signed-in account is re-read from the database on every request, so a
-  ban, deletion or demotion takes effect immediately rather than at session
-  expiry.
-- Sign-in failures give the same message whether or not the account exists,
-  so the form cannot be used to enumerate Online IDs.
+- Sign-in and registration are rate limited per IP here as well, so obvious
+  abuse never reaches the server. `X-Forwarded-For` is honoured **only** when
+  `BehindReverseProxy=true`, because trusting it otherwise would let anyone
+  spoof past the limiter.
+- Sign-in failures are reported in the server's own words, which are the same
+  whether or not the account exists, so the form cannot enumerate Online IDs.
+- Bearer tokens live in the session cookie and are never rendered into a page;
+  a test asserts this.
 - Sessions are signed with a key generated on first run and kept in
   `instance/session.key`. Delete that file to sign everybody out.
-- The site speaks plain HTTP. That is fine over loopback or a tailnet; if you
-  expose it more widely, put it behind an HTTPS reverse proxy and set both
-  `BehindReverseProxy=true` and `SESSION_COOKIE_SECURE` in `app.py`.
+- The site speaks plain HTTP, and so do the APIs. That is fine over loopback
+  or a tailnet; if you expose the site more widely, put it behind an HTTPS
+  reverse proxy and set both `BehindReverseProxy=true` and
+  `SESSION_COOKIE_SECURE` in `app.py`.
 
 ---
 
@@ -167,17 +187,21 @@ accounts, so never point it at your live database.
 
 ```
 set SHADNET_TEST_CONFIG=C:\path\to\throwaway\webui.test.cfg
+set SHADNET_TEST_ADMIN=webadmin
+set SHADNET_TEST_ADMIN_PW=admin-password-0
 .venv\Scripts\python.exe test_e2e.py
 ```
 
-That config should point `DatabasePath` at the throwaway server's database
-and `[shadnet] Port` at the port it is listening on.
+That config points at the throwaway server's member and admin APIs, and
+`[shadnet] Port` at its game port — the suite performs a real protocol login
+to prove the game accepts what the website wrote.
 
 To build a throwaway server: copy your shadNet release folder somewhere
 temporary (you can skip `vc_redist.exe` and the `db` folder), give the copy a
 `shadnet.cfg` with `Host=127.0.0.1`, distinct ports such as `41313`/`41314`/
-`41315`, and its own `RegistrationSecretKey`, then start `shadnet.exe` there.
-It creates a fresh empty database of its own.
+`41315`/`41360`/`41350`, its own API keys, its own `RegistrationSecretKey`,
+and `AdminsList=webadmin`. Start it once, register `webadmin` through the
+site, then restart it so the promotion applies.
 
 ---
 
@@ -187,13 +211,10 @@ It creates a fresh empty database of its own.
 |---|---|
 | `webui.cfg` | all deployment settings; nothing is hardcoded |
 | `app.py` | application factory, security headers, error pages |
+| `api.py` | REST clients for the member and admin APIs |
 | `config.py` | config loading and the session key |
-| `protocol.py` | shadNet TCP client — registration only |
-| `store.py` | direct SQLite access |
-| `passwords.py` | `Database::HashPassword` reimplemented |
-| `security.py` | CSRF, rate limiting, auth decorators |
+| `security.py` | CSRF, rate limiting, sessions, auth decorators |
 | `views_public.py` | landing, register, sign in/out |
 | `views_account.py` | account overview, change password |
-| `views_admin.py` | user list and administrative actions |
-| `admin_cli.py` | command-line administration and bootstrapping |
+| `views_admin.py` | unlock, user list, admin actions, audit log |
 | `test_e2e.py` | end-to-end tests against a real server |
