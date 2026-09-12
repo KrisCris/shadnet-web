@@ -1,0 +1,86 @@
+name: Container image
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image name
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=sha,format=long
+            type=ref,event=branch
+            type=ref,event=tag
+            type=ref,event=pr
+          flavor: latest=false
+      - name: Build runtime
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: shadnet-web:ci
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Check isolated web startup
+        run: |
+          trap 'docker logs web-smoke; docker rm -fv web-smoke' EXIT
+          docker run -d --name web-smoke --network none \
+            -e SHADNET_MEMBER_API_KEY=smoke-member \
+            -e SHADNET_ADMIN_API_KEY=smoke-admin shadnet-web:ci
+          docker exec -i web-smoke python - <<'PY'
+          import time
+          import urllib.error
+          import urllib.request
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8080/login', timeout=2) as response:
+                      assert response.status == 200
+                      assert b'<form' in response.read()
+                  break
+              except urllib.error.URLError:
+                  time.sleep(1)
+          else:
+              raise SystemExit('Web login page did not become ready')
+          PY
+          test "$(docker exec web-smoke id -u)" = 10001
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish tested image
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

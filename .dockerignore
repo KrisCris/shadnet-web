@@ -6,3 +6,6 @@ webui.cfg
 test_e2e.py
 README.md
 *.bat
+
+.git
+.github

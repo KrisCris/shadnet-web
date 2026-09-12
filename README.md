@@ -218,3 +218,16 @@ site, then restart it so the promotion applies.
 | `views_account.py` | account overview, change password |
 | `views_admin.py` | unlock, user list, admin actions, audit log |
 | `test_e2e.py` | end-to-end tests against a real server |
+
+## Published container image
+
+The Container image workflow builds this checkout, verifies an isolated login
+page, then publishes private GHCR images with `main`, `sha-<full-commit>` and
+release tags. PR builds run the checks without publishing.
+
+The Compose deployment now lives in
+[KrisCris/shadNet](https://github.com/KrisCris/shadNet/blob/bloodborne-coop/documentation/docker.md).
+Enable its `web` profile and set `SHADNET_WEB_IMAGE` to
+`ghcr.io/kriscris/shadnet-web:main` or a pinned SHA/digest. Pulling this private
+image requires `docker login ghcr.io` with `read:packages` access. The image
+contains no live webui.cfg, session key, server API key or user data.
